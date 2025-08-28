@@ -1,0 +1,20 @@
+{
+  "name": "fanstow",
+  "version": "1.0.0",
+  "description": "",
+  "main": "index.js",
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1",
+    "getlinks": "node main.js get-links",
+    "download": "node main.js download",
+    "server": "node main.js server"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "dependencies": {
+    "puppeteer": "^24.17.0",
+    "puppeteer-core": "^24.17.0"
+  }
+}

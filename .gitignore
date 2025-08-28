@@ -1,0 +1,15 @@
+# Dependencies
+/node_modules
+
+# Output directory for generated data
+/output
+
+# Downloaded video files
+/Downloads
+
+# Binary executable
+N_m3u8DL-RE.exe
+
+# OS-generated files
+.DS_Store
+Thumbs.db

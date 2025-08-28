@@ -1,0 +1,149 @@
+const getPageCount = require('./getPageCount.js');
+const getPostsFromPage = require('./getPostsFromPage.js');
+const fs = require('fs');
+const http = require('http');
+const puppeteer = require('puppeteer-core');
+
+/**
+ * 获取所有帖子的链接和基本信息。
+ */
+async function getLinks(authorIdentifier) {
+  // 读取并解析 authors.json
+  const authors = JSON.parse(fs.readFileSync('./authors.json', 'utf-8'));
+  const config = JSON.parse(fs.readFileSync('./config.json', 'utf-8'));
+  // 查找作者
+  let author = authors.find(a => a.id == authorIdentifier || a.name === authorIdentifier);
+
+  if (!author) {
+    console.log(`错误：未在 authors.json 中找到 ID 或名称为 "${authorIdentifier}" 的作者。`);
+    return;
+  }
+
+  let browser;
+  let page;
+  let errorOccurred = false;
+  try {
+    // 确保 output 目录存在
+    if (!fs.existsSync('./output')) {
+      fs.mkdirSync('./output');
+    }
+
+    // 读取现有数据
+    let allPosts = [];
+    if (fs.existsSync('./output/data.json')) {
+      const existingData = fs.readFileSync('./output/data.json', 'utf-8');
+      if (existingData) {
+        allPosts = JSON.parse(existingData);
+      }
+    }
+
+    // 获取总页数
+    console.log('正在获取总页数...');
+    const totalPages = await getPageCount(author.name);
+    console.log(`已成功获取总页数：${totalPages}`);
+
+    if (totalPages > 0) {
+      // 连接到浏览器
+      console.log('正在连接到浏览器...');
+      const browserWSEndpoint = await new Promise((resolve, reject) => {
+        const options = {
+          hostname: '127.0.0.1',
+          port: 9222,
+          path: '/json/version',
+          method: 'GET',
+        };
+        const req = http.request(options, (res) => {
+          let data = '';
+          res.on('data', (chunk) => { data += chunk; });
+          res.on('end', () => {
+            try {
+              const versionInfo = JSON.parse(data);
+              if (versionInfo.webSocketDebuggerUrl) {
+                resolve(versionInfo.webSocketDebuggerUrl);
+              } else {
+                reject(new Error('无法获取 webSocketDebuggerUrl'));
+              }
+            } catch (e) {
+              reject(e);
+            }
+          });
+        });
+        req.on('error', (error) => {
+          reject(new Error(`连接浏览器失败: ${error.message}。请确保 Chrome 浏览器正在以 --remote-debugging-port=9222 参数运行。`));
+        });
+        req.end();
+      });
+      
+      browser = await puppeteer.connect({
+        browserWSEndpoint,
+        defaultViewport: null,
+      });
+      console.log('已成功连接到浏览器。');
+
+      // 倒序抓取所有页面的帖子
+      page = await browser.newPage();
+      for (let i = totalPages; i >= 1; i--) {
+        const pageUrl = `${config.baseUrl}/${author.name}?page=${i}`;
+        console.log(`正在抓取第 ${i} 页，共 ${totalPages} 页... URL: ${pageUrl}`);
+        const postsFromPage = await getPostsFromPage(page, pageUrl, author.name);
+        
+        // 合并新帖子
+        allPosts.push(...postsFromPage);
+        
+        // 立即去重
+        allPosts = Array.from(new Map(allPosts.map(post => [post.path, post])).values());
+
+        // 临时保存未排序的数据
+        fs.writeFileSync('./output/data.json', JSON.stringify(allPosts, null, 2));
+        console.log(`已处理完第 ${i} 页，当前总帖子数：${allPosts.length}。数据已临时保存。`);
+      }
+      console.log(`所有页面抓取完毕，共处理 ${totalPages} 页。`);
+
+    } else {
+      console.log('总页数为0，无需执行抓取任务。');
+    }
+
+    // --- 最终处理：重新读取、排序并保存 ---
+    console.log('开始最终处理：重新读取、排序并保存...');
+    // 重新读取以确保数据最新
+    const finalDataRaw = fs.readFileSync('./output/data.json', 'utf-8');
+    let allPostsUnsorted = finalDataRaw ? JSON.parse(finalDataRaw) : [];
+
+    // 最终排序（根据用户要求，按时间降序）
+    console.log('正在对所有帖子进行最终排序...');
+    allPostsUnsorted.sort((a, b) => new Date(a.time) - new Date(b.time));
+
+    // 添加序号
+    const finalData = allPostsUnsorted.map((post, index) => ({
+        ...post,
+        number: index + 1
+    }));
+
+    // 将最终结果写入 data.json
+    console.log(`排序和编号完成，总共 ${finalData.length} 条帖子。正在将最终结果写入 \`data.json\`...`);
+    fs.writeFileSync('./output/data.json', JSON.stringify(finalData, null, 2));
+    console.log('`data.json` 文件已最终确认并成功保存。');
+
+  } catch (error) {
+    console.error('在执行过程中发生错误:', error.message);
+    errorOccurred = true;
+  } finally {
+    // 3. 资源管理：断开浏览器连接并退出进程
+    if (browser) {
+      console.log('正在断开与浏览器的连接...');
+      if (page) {
+        await page.close();
+      }
+      await browser.disconnect();
+      console.log('已成功断开连接。');
+    }
+    if (errorOccurred) {
+      console.log('因发生错误，脚本终止。');
+      process.exit(1);
+    } else {
+      console.log('链接抓取阶段成功执行完毕。');
+    }
+  }
+}
+
+module.exports = getLinks;
