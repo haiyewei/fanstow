@@ -24,7 +24,7 @@ const getPageCount = (authorName) => {
           const browserWSEndpoint = versionInfo.webSocketDebuggerUrl;
 
           if (!browserWSEndpoint) {
-            return reject(new Error('Could not find browser WebSocket endpoint.'));
+            return reject(new Error('找不到浏览器 WebSocket 端点。'));
           }
 
           const browser = await puppeteer.connect({
@@ -45,12 +45,12 @@ const getPageCount = (authorName) => {
             const pageCount = parseInt(textContent, 10);
 
             if (isNaN(pageCount)) {
-              return reject(new Error('Failed to parse page count from element content.'));
+              return reject(new Error('从元素内容中解析页数失败。'));
             }
             
             resolve(pageCount);
           } else {
-            reject(new Error('Target element with the specified XPath was not found.'));
+            reject(new Error('未找到具有指定 XPath 的目标元素。'));
           }
         } catch (error) {
           reject(error);
@@ -67,7 +67,7 @@ const getPageCount = (authorName) => {
     });
 
     req.on('error', (error) => {
-      reject(new Error(`Error fetching browser version info: ${error.message}. Please ensure Chrome is running with remote debugging enabled on port 9222.`));
+      reject(new Error(`获取浏览器版本信息时出错：${error.message}。请确保 Chrome 浏览器正在运行，并启用了远程调试端口 9222。`));
     });
 
     req.end();

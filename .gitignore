@@ -6,6 +6,7 @@
 
 # Downloaded video files
 /Downloads
+/Logs
 
 # Binary executable
 N_m3u8DL-RE.exe
@@ -13,3 +14,5 @@ N_m3u8DL-RE.exe
 # OS-generated files
 .DS_Store
 Thumbs.db
+authors.json
+config.json

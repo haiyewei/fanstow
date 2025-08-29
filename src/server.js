@@ -11,7 +11,7 @@ const startServer = () => {
 
   child.unref();
 
-  console.log('Browser process started in the background.');
+  console.log('浏览器进程已在后台启动。');
 };
 
 module.exports = {

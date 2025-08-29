@@ -7,7 +7,7 @@ const puppeteer = require('puppeteer-core');
     const executablePath = config.executablePath;
 
     if (!executablePath) {
-      console.error('Error: executablePath is not defined in config.json.');
+      console.error('错误：executablePath 未在 config.json 中定义。');
       return;
     }
 
@@ -19,8 +19,8 @@ const puppeteer = require('puppeteer-core');
     };
     
     const browser = await puppeteer.launch(launchOptions);
-    console.log('Browser started with remote debugging on port 9222.');
+    console.log('浏览器已启动，远程调试端口为 9222。');
   } catch (error) {
-    console.error('Error starting browser:', error);
+    console.error('启动浏览器时出错:', error);
   }
 })();
