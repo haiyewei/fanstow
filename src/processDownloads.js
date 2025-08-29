@@ -80,11 +80,12 @@ async function processDownloads() {
           // All characters except letters, numbers, Chinese characters, hyphens, and underscores are replaced with an underscore.
           saveName = saveName.replace(/[^a-zA-Z0-9\u4e00-\u9fa5_-]/g, '_').replace(/_+/g, '_').substring(0, 150);
           const command = `.\\N_m3u8DL-RE.exe "${m3u8Url}" -H "Referer: https://fansone.co/" -H "User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/139.0.0.0 Safari/537.36" --save-name "${saveName}" --save-dir ".\\Downloads" --del-after-done true --auto-select`;
+          const finalCommand = `chcp 65001 && ${command}`;
 
-          console.log(`正在执行命令: ${command}`);
+          console.log(`正在执行命令: ${finalCommand}`);
 
           await new Promise((resolve, reject) => {
-            exec(command, (error, stdout, stderr) => {
+            exec(finalCommand, (error, stdout, stderr) => {
               if (error) {
                 console.error(`下载失败: ${stderr}`);
                 reject(error);
