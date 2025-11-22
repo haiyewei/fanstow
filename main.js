@@ -1,6 +1,5 @@
 const { getLinks1, getLinks2 } = require('./src/getLinks.js');
 const downloadFiles = require('./src/downloadFiles.js');
-const processDownloads = require('./src/processDownloads.js');
 const { startServer } = require('./src/server.js');
 
 /**
@@ -27,7 +26,6 @@ async function main() {
     }
   } else if (command === 'download') {
     await downloadFiles();
-    await processDownloads();
   } else if (command === 'server') {
     await startServer();
   } else {

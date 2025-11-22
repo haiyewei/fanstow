@@ -2,16 +2,17 @@ const fs = require('fs');
 const puppeteer = require('puppeteer-core');
 const { exec } = require('child_process');
 
-async function processDownloads() {
-  const downloadList = JSON.parse(fs.readFileSync('output/download.json', 'utf-8'));
+async function processDownloads1(tasksToProcess) {
+  if (!tasksToProcess || tasksToProcess.length === 0) {
+    return;
+  }
   let browser;
   let m3u8Url = null;
 
   try {
     browser = await puppeteer.connect({ browserURL: 'http://127.0.0.1:9222' });
 
-    const tasksToProcess = downloadList.filter(post => !post.dlstatus);
-    console.log(`待处理任务: ${tasksToProcess.length}`);
+    console.log(`待处理任务 (processDownloads1): ${tasksToProcess.length}`);
 
     for (const post of tasksToProcess) {
       m3u8Url = null;
@@ -149,11 +150,7 @@ async function processDownloads() {
                 return;
               }
               console.log(`下载成功: ${stdout}`);
-              const index = downloadList.findIndex(item => item.dlnumber === post.dlnumber);
-              if (index !== -1) {
-                downloadList[index].dlstatus = true;
-                fs.writeFileSync('output/download.json', JSON.stringify(downloadList, null, 2));
-              }
+              updateDownloadStatus(post.dlnumber);
               console.log('下载完成');
               resolve();
             });
@@ -173,4 +170,126 @@ async function processDownloads() {
   }
 }
 
-module.exports = processDownloads;
+async function processDownloads2(tasksToProcess) {
+  if (!tasksToProcess || tasksToProcess.length === 0) {
+    return;
+  }
+  let browser;
+
+  try {
+    browser = await puppeteer.connect({ browserURL: 'http://127.0.0.1:9222' });
+
+    console.log(`待处理任务 (processDownloads2): ${tasksToProcess.length}`);
+
+    for (const post of tasksToProcess) {
+      const urlParts = post.path.split('/');
+      const postId = urlParts[urlParts.length - 2];
+      const page = await browser.newPage();
+
+      try {
+        console.log('\x1b[32m%s\x1b[0m', `正在处理帖子 dlnumber: ${post.dlnumber}, 路径: ${post.path}`);
+
+        const responsePromise = page.waitForResponse(response => 
+          response.url().includes(`/api2/v2/posts/${postId}`)
+        );
+        
+        await page.goto(post.path, { waitUntil: 'networkidle2' });
+
+        let apiResponse = null;
+        try {
+          const apiResponseObject = await responsePromise;
+          apiResponse = await apiResponseObject.json();
+          console.log(`成功拦截到帖子 ${postId} 的 API 响应。`);
+        } catch (e) {
+          console.error(`等待或解析 API 响应时出错 for post ${postId}:`, e.message);
+        }
+
+        if (apiResponse && apiResponse.media) {
+          const postedAt = new Date(apiResponse.postedAt).toISOString().split('T')[0];
+
+          for (const media of apiResponse.media) {
+            if (media.files && media.files.full && media.files.full.url) {
+              const downloadUrl = media.files.full.url;
+              const fileExt = new URL(downloadUrl).pathname.split('.').pop();
+              const baseFilename = `${post.author}-${postedAt}`;
+
+              // 下载主文件
+              const mainFilename = `${baseFilename}.${fileExt}`;
+              await downloadWithAria2(downloadUrl, mainFilename, post.path);
+
+              // 如果是视频类型的帖子，还要下载封面
+              if (media.type === 'video' && media.files.preview && media.files.preview.url) {
+                const coverUrl = media.files.preview.url;
+                const coverExt = new URL(coverUrl).pathname.split('.').pop();
+                const coverFilename = `${baseFilename}-cover.${coverExt}`;
+                await downloadWithAria2(coverUrl, coverFilename, post.path);
+              }
+            }
+          }
+
+          // 更新状态
+          updateDownloadStatus(post.dlnumber);
+          console.log(`帖子 ${post.dlnumber} 的所有媒体均已处理。`);
+
+        } else {
+          console.log(`未能获取帖子 ${post.dlnumber} 的 API 响应。`);
+        }
+      } finally {
+        await page.close();
+      }
+    }
+  } catch (error) {
+    console.error('处理过程中发生错误 (processDownloads2):', error);
+  } finally {
+    if (browser) {
+      await browser.disconnect();
+    }
+  }
+}
+
+async function downloadWithAria2(url, filename, refererPath) {
+  const config = JSON.parse(fs.readFileSync('config.json', 'utf8'));
+  const proxy = config.proxy || '';
+  
+  const referer = new URL(refererPath).origin;
+  let command = `aria2c.exe "${url}" --out "${filename}" --dir ".\\Downloads" --header "Referer: ${referer}/"`;
+
+  if (proxy) {
+    command += ` --all-proxy="${proxy}"`;
+  }
+
+  const finalCommand = `chcp 65001 && ${command}`;
+
+  console.log(`正在执行命令: ${finalCommand}`);
+  return new Promise((resolve, reject) => {
+    exec(finalCommand, (error, stdout, stderr) => {
+      if (error) {
+        console.error(`下载失败 (${filename}): ${stderr}`);
+        reject(error);
+        return;
+      }
+      console.log(`下载成功 (${filename}): ${stdout}`);
+      resolve();
+    });
+  });
+}
+
+function updateDownloadStatus(dlnumber) {
+  const downloadListPath = 'output/download.json';
+  try {
+    const downloadList = JSON.parse(fs.readFileSync(downloadListPath, 'utf-8'));
+    const index = downloadList.findIndex(item => item.dlnumber === dlnumber);
+    if (index !== -1) {
+      downloadList[index].dlstatus = true;
+      fs.writeFileSync(downloadListPath, JSON.stringify(downloadList, null, 2));
+      console.log(`帖子 ${dlnumber} 状态已更新。`);
+    }
+  } catch (error) {
+    console.error(`更新 download.json 时出错 (dlnumber: ${dlnumber}):`, error);
+  }
+}
+
+module.exports = {
+  processDownloads1,
+  processDownloads2,
+};
